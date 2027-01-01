@@ -18,6 +18,7 @@ class MainActivity : ComponentActivity() {
     }
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun PrxApp() {
     var page by remember { mutableStateOf("Chat") }
