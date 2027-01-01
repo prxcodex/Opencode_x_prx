@@ -41,7 +41,7 @@ private fun PrxApp() {
                     BootstrapDownloadInstaller().downloadAndExtract(context.filesDir, abi)
                 }
                 runtimeStatus = "Latest archive verified and staged. Runtime activation/health checks are still pending."
-                runtimeRelease = extracted.name
+                runtimeRelease = extracted.parentFile?.name ?: "Verified"
             } catch (e: Exception) {
                 runtimeStatus = e.message ?: "Runtime setup failed"
             }
