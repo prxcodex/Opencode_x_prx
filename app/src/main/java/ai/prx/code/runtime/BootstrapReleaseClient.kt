@@ -28,7 +28,8 @@ class BootstrapReleaseClient(
         }
         try {
             val code = connection.responseCode
-            if (code == 404) error("No stable custom-prefix runtime release has been published yet")\n            if (code !in 200..299) error("Release lookup failed (HTTP $code)")
+            if (code == 404) error("No stable custom-prefix runtime release has been published yet")
+            if (code !in 200..299) error("Release lookup failed (HTTP $code)")
             val json = JSONObject(connection.inputStream.bufferedReader().use { it.readText() })
             check(!json.optBoolean("prerelease", true)) { "Latest release is not stable" }
             val assetsJson = json.getJSONArray("assets")
