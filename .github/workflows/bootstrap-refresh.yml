@@ -21,23 +21,54 @@ jobs:
           repository: termux/termux-packages
           ref: master
           path: termux-packages
-      - name: Record upstream revision and configure package identity
+      - name: Record upstream revision and configure custom app identity
         run: |
           echo "TERMUX_PACKAGES_COMMIT=$(git -C termux-packages rev-parse HEAD)" >> "$GITHUB_ENV"
-          grep -n 'TERMUX_APP_PACKAGE' termux-packages/scripts/properties.sh
-          sed -i 's/^TERMUX_APP_PACKAGE=.*/TERMUX_APP_PACKAGE=ai.prx.code/' termux-packages/scripts/properties.sh
+          grep -n 'TERMUX_APP__PACKAGE_NAME' termux-packages/scripts/properties.sh
+          sed -i 's/^TERMUX_APP__PACKAGE_NAME=.*/TERMUX_APP__PACKAGE_NAME="ai.prx.code"/' termux-packages/scripts/properties.sh
+          grep -q '^TERMUX_APP__PACKAGE_NAME="ai.prx.code"$' termux-packages/scripts/properties.sh
       - name: Build custom-prefix bootstrap
         run: |
           cd termux-packages
           ./scripts/run-docker.sh ./scripts/build-bootstraps.sh --android10 --architectures ${{ matrix.arch }}
-      - name: Collect bootstrap archive
+      - name: Collect bootstrap archive and checksum
         run: |
           mkdir -p out
-          find termux-packages -maxdepth 2 -type f -name '*bootstrap*.zip' -exec cp {} "out/bootstrap-${{ matrix.arch }}.zip" \;
-          test -s "out/bootstrap-${{ matrix.arch }}.zip"
-          cd out
-          sha256sum "bootstrap-${{ matrix.arch }}.zip" > SHA256SUMS.txt
+          test -s "termux-packages/bootstrap-${{ matrix.arch }}.zip"
+          cp "termux-packages/bootstrap-${{ matrix.arch }}.zip" "out/bootstrap-${{ matrix.arch }}.zip"
+          (cd out && sha256sum "bootstrap-${{ matrix.arch }}.zip" > SHA256SUMS.txt)
+          printf 'Termux packages commit: %s\n' "$TERMUX_PACKAGES_COMMIT" > out/UPSTREAM.txt
       - uses: actions/upload-artifact@v4
         with:
           name: bootstrap-${{ matrix.arch }}
           path: out/*
+  publish-stable:
+    needs: build-bootstrap
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download all architecture assets
+        uses: actions/download-artifact@v4
+        with:
+          pattern: bootstrap-*
+          path: release-assets
+          merge-multiple: true
+      - name: Verify release assets
+        run: |
+          cd release-assets
+          test -s bootstrap-aarch64.zip
+          test -s bootstrap-arm.zip
+          test -s bootstrap-i686.zip
+          test -s bootstrap-x86_64.zip
+          sha256sum bootstrap-*.zip > SHA256SUMS.txt
+      - name: Publish latest stable custom-prefix runtime
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: bootstrap-${{ github.run_number }}
+          name: OPEN CODE PRX Runtime ${{ github.run_number }}
+          prerelease: false
+          make_latest: true
+          generate_release_notes: true
+          files: |
+            release-assets/bootstrap-*.zip
+            release-assets/SHA256SUMS.txt
+            release-assets/UPSTREAM.txt
