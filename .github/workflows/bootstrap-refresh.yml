@@ -1,0 +1,43 @@
+name: Refresh custom-prefix Termux bootstrap
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: "23 4 * * *"
+permissions:
+  contents: write
+jobs:
+  build-bootstrap:
+    runs-on: ubuntu-22.04
+    strategy:
+      fail-fast: false
+      matrix:
+        arch: [aarch64, arm, i686, x86_64]
+    steps:
+      - name: Checkout app repository
+        uses: actions/checkout@v4
+      - name: Checkout latest Termux packages source
+        uses: actions/checkout@v4
+        with:
+          repository: termux/termux-packages
+          ref: master
+          path: termux-packages
+      - name: Record upstream revision and configure package identity
+        run: |
+          echo "TERMUX_PACKAGES_COMMIT=$(git -C termux-packages rev-parse HEAD)" >> "$GITHUB_ENV"
+          grep -n 'TERMUX_APP_PACKAGE' termux-packages/scripts/properties.sh
+          sed -i 's/^TERMUX_APP_PACKAGE=.*/TERMUX_APP_PACKAGE=ai.prx.code/' termux-packages/scripts/properties.sh
+      - name: Build custom-prefix bootstrap
+        run: |
+          cd termux-packages
+          ./scripts/run-docker.sh ./scripts/build-bootstraps.sh --android10 --architectures ${{ matrix.arch }}
+      - name: Collect bootstrap archive
+        run: |
+          mkdir -p out
+          find termux-packages -maxdepth 2 -type f -name '*bootstrap*.zip' -exec cp {} "out/bootstrap-${{ matrix.arch }}.zip" \;
+          test -s "out/bootstrap-${{ matrix.arch }}.zip"
+          cd out
+          sha256sum "bootstrap-${{ matrix.arch }}.zip" > SHA256SUMS.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: bootstrap-${{ matrix.arch }}
+          path: out/*
